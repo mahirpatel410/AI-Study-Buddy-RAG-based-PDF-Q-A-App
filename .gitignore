@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.env
+backend/chroma_data/
+backend/venv/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+.env.local
+
+# OS
+.DS_Store
