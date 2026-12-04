@@ -1,72 +1,56 @@
-# 📚 AI Study Buddy — RAG-based PDF Q&A App
+# StudyMate AI — personalized learning platform
 
-Upload a PDF (lecture notes, textbook chapter, research paper) and ask questions about it.
-Answers are **grounded in the actual document** using Retrieval-Augmented Generation (RAG) —
-not a generic LLM guess.
+StudyMate AI turns lecture notes and textbooks into a grounded study assistant. This repository upgrade organizes the original FastAPI + React + ChromaDB + Sentence Transformers + Groq project into a runnable monorepo.
 
-## How it works (RAG pipeline)
+## Implemented
+- Upload multiple text-based PDFs and query across all uploaded documents.
+- Page-aware extraction and overlapping text chunks.
+- Sentence Transformers embeddings with ChromaDB vector retrieval.
+- Groq LLM answers grounded in retrieved context, with document/page references.
+- AI-generated multiple-choice quizzes and answer evaluation endpoints.
+- Responsive React interface for document upload, chat, and quizzes.
+- Health endpoint, configurable CORS, upload size validation, and environment-based secrets.
 
-1. **Upload & Extract** — PDF text is extracted with `pypdf`.
-2. **Chunk** — Text is split into overlapping ~500-word chunks so context isn't lost at boundaries.
-3. **Embed** — Each chunk is converted into a vector using `sentence-transformers` (`all-MiniLM-L6-v2`).
-4. **Store** — Vectors are stored in `ChromaDB`, a local vector database.
-5. **Retrieve** — When you ask a question, it's embedded too, and the most similar chunks
-   (cosine similarity) are pulled from ChromaDB.
-6. **Generate** — The retrieved chunks + your question are sent to an LLM (Groq's free
-   Llama 3.1 API) with instructions to answer *only* from that context.
+Scanned PDFs need OCR. Current retrieval is dense-vector only; hybrid BM25/reranking, login, progress analytics, and agent orchestration are not yet implemented.
 
-This means answers are traceable back to the source document — you can see exactly
-which chunks were used (shown in the UI under "Sources used").
+## Layout
+- backend/app: FastAPI routes, PDF processing, vector search, and LLM client.
+- frontend/src: React application and styles.
 
-## Tech Stack
+## Run locally (Windows PowerShell)
 
-- **Frontend:** React + Vite
-- **Backend:** FastAPI (Python)
-- **Vector DB:** ChromaDB
-- **Embeddings:** sentence-transformers (all-MiniLM-L6-v2)
-- **LLM:** Groq (Llama 3.1 8B, free tier)
-- **PDF parsing:** pypdf
-
-## Running locally
-
-### Backend
-```bash
+Backend:
+```powershell
 cd backend
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env       # add your free Groq API key
-uvicorn app.main:app --reload
+Copy-Item .env.example .env
+# Add your Groq key to backend/.env
+uvicorn app.main:app --reload --port 8000
 ```
-Backend runs at `http://localhost:8000`
 
-### Frontend
-```bash
+Frontend (new terminal):
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Frontend runs at `http://localhost:5173`
 
-## Deployment (free tier)
+Open http://localhost:5173. API docs: http://localhost:8000/docs.
 
-- **Backend:** Deploy `backend/` to [Render](https://render.com) as a Docker web service (uses the included `Dockerfile`). Add `GROQ_API_KEY` as an environment variable.
-- **Frontend:** Deploy `frontend/` to [Vercel](https://vercel.com). Set `VITE_API_URL` to your Render backend URL.
+## Environment
+Copy backend/.env.example to backend/.env. Configure GROQ_API_KEY, GROQ_MODEL, DATA_DIR, MAX_FILE_MB, and ALLOWED_ORIGINS. Never commit real secrets. Frontend may set VITE_API_URL in frontend/.env.local.
 
-## Why this architecture (interview talking points)
+## API
+- GET /health
+- POST /documents/upload (multipart field: file)
+- POST /chat/ask (JSON: doc_ids, question)
+- POST /quiz/generate (JSON: doc_ids, count, difficulty)
+- POST /quiz/evaluate (JSON: question, expected_answer, student_answer)
 
-- **Why RAG instead of just asking an LLM directly?** LLMs hallucinate and don't know your
-  specific document. RAG grounds answers in retrieved, real content — more accurate and traceable.
-- **Why chunk with overlap?** Prevents relevant context from being split awkwardly across
-  chunk boundaries, which would hurt retrieval quality.
-- **Why a separate embedding model instead of using the LLM for retrieval too?** Embedding
-  models are much cheaper/faster for similarity search; using an LLM for retrieval would be
-  slow and expensive at scale.
-- **Why ChromaDB?** Lightweight, runs locally with no external service needed — good for a
-  student project, but the same code pattern scales to Pinecone/Weaviate in production.
+## Deployment
+Deploy backend from the backend directory with build command `pip install -r requirements.txt` and start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Configure persistent disk for DATA_DIR (Chroma index), GROQ_API_KEY, and ALLOWED_ORIGINS. Deploy frontend from frontend with `npm run build`, output directory `dist`, and VITE_API_URL set to the backend URL.
 
-## Possible extensions
-- Multi-document support (ask across several PDFs at once)
-- User auth + saved chat history (could reuse MERN auth patterns here)
-- Streaming responses (token-by-token) instead of waiting for the full answer
-- Support for scanned PDFs via OCR (Tesseract)
+## Production hardening
+This is a single-user starter. Before multi-user production, add authentication, per-user document ownership, durable document metadata, rate limiting, background ingestion, managed vector storage, and stricter exception logging. Chroma uses local persistent storage and the embedding model loads in-process.
